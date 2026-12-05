@@ -15,6 +15,7 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     'import { createUpdatePlanToken } from "../src/update/orchestrated-token.mjs";',
     // The orchestration driver starts an independently admitted update child.
     'import { applyNodeOrchestratedUpdate } from "../src/update/orchestrated-node-driver.mjs";',
+    'import { orchestratedUpdateStderrLine } from "../src/update/orchestrated-stderr.mjs";',
     // Package supervisor spawn is guarded by package authorization.
     'import { runPosixInstallerSync } from "../src/update/posix-install-supervisor.mjs";',
     "import { guardedRun, guardedSpawn, guardedSpawnSync, guardedExit, probeProcessAlive, relayOwnSignal } from \"../src/update/mutation-guard.mjs\";",
@@ -41,6 +42,7 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { scopeTranspilerCacheToRuntime } from \"../src/lib/bun-transpiler-cache-scope.mjs\";",
     "import { findDesktopCli, findPathBun } from \"../src/lib/bun-path-runtime.mjs\";",
     "import { npmInvocation } from \"../src/update/npm-invocation.mjs\";",
+    "import { appendOwnPackageManagerPath, ownPackageManagerDirs } from \"../src/update/own-tool-path.mjs\";",
     // Both installer entry points authorize the package spawn.
     'import { runNpmInstall, runWindowsInstallerSync } from "../src/update/npm-install.mjs";',
     "import { pnpmInvocationForPath, resolvePnpmCommands } from \"../src/update/pnpm-invocation.mjs\";",
@@ -382,6 +384,10 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
   "src/update/supervised-recovery.mjs": [
     "import { guardedRun, guardedSpawnSync, UpdateMutationRefusedError } from \"./mutation-guard.mjs\";"
   ],
+  "src/update/own-tool-path.mjs": [
+    "import { lstatSync, readlinkSync } from \"node:fs\";",
+    "import { delimiter, dirname, isAbsolute, join, resolve, sep } from \"node:path\";"
+  ],
   "src/update/teardown-handover.ts": [
     "import { clearPendingTeardown, isPendingTeardownAbandoned, listPendingTeardowns, pendingTeardownPathFor, pendingTeardownsAreExactly, readPendingTeardown, } from \"../config/pending-teardown\";",
     "import { isLikelyOcxProcess } from \"../config/process-state\";",
@@ -395,6 +401,7 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from \"node:path\";",
     "import { isInMarkedPnpmCustomStore } from \"./pnpm-store-layout.mjs\";"
   ],
+  "src/update/orchestrated-stderr.mjs": [],
   "src/update/tray-update-plan.mjs": [],
   "src/update/update-failure-guidance.mjs": [
     "import { pnpmGlobalCommandArgs } from \"./pnpm-global-install.mjs\";"
