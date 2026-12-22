@@ -473,6 +473,9 @@ The same canonical boundary removes nested client-only `prompt_cache_breakpoint`
 `metadata` is removed on every forward route for compatibility with the canonical ChatGPT backend, which rejects it. `max_output_tokens`
 is removed only on that canonical route, which rejects the field outright; every other forward destination
 receives the caller's output cap unchanged, but the cap bounds the turn only when the destination enforces it.
+The canonical route also removes `presence_penalty` and `frequency_penalty` for every model. Other
+`authMode: forward` destinations preserve these fields; translated, non-forward routes apply per-model
+`noPenaltyModels` opt-outs at the adapter.
 
 Image file IDs are provider-scoped references, not portable image bytes. Responses passthrough
 retains them; translating adapters receive an `[image: file_id]` text marker for file-only image
@@ -832,6 +835,10 @@ returned as an error instead of silently changing its meaning.
 `POST /v1/embeddings` serves an OpenAI-compatible embeddings request for one explicit `provider/model`. The provider adapter must be `openai-chat`, and the native id must be an exact entry of `embeddingModels`. A bare model id, a combo id, an unknown provider, or a model that is not listed answers `404` with `model_not_found` and is not sent upstream. Providers whose `authMode` is `oauth` or `forward` are refused. Embedding combos are out of scope, and Link ingress does not expose this route. The unauthenticated loopback socket serves it the same way it serves `POST /v1/chat/completions`.
 
 Admission matches Chat Completions: `Authorization` bearer and `x-opencodex-api-key` are accepted, and `x-api-key` is rejected. A configured key's model scope is applied to the resolved provider and native model id. The JSON body may include `model`, `input`, `dimensions`, `encoding_format` (`float` or `base64`), and `user`. Any other field is rejected. `model` is replaced with the native id before the request is sent, and caller `Authorization`, `x-api-key`, and `x-opencodex-api-key` values are not forwarded. The provider credential is sent as `Authorization`. A destination that is private or metadata is refused unless `allowPrivateNetwork` is set, and nothing is sent. A successful upstream JSON body is returned unchanged. Any other upstream status, including a redirect, becomes one fixed error. The upstream body, status text, and `Location` are not echoed. `prompt_tokens` and `total_tokens` from the upstream `usage` object are stored on the request log as input and total tokens with output tokens of zero. Missing usage is not estimated, and the request is not retried.
+
+Each proxy process reserves up to 32 MiB per embeddings response from a shared 128 MiB allowance. Up to four reservations can be active at once. Each lasts until the proxy finishes streaming the response or the stream is cancelled or fails. The proxy can finish writing to transport buffers before the client finishes reading. When capacity is full, the proxy returns `503` with `Retry-After: 1` before contacting the provider. The provider must return valid UTF-8 JSON.
+
+Once a slot is reserved, the proxy has ten minutes to wait in the provider queue and read the full response, even for local providers. Shorter timeouts still apply. On expiry the proxy releases the slot and returns `502`. This deadline ends before delivery to the client.
 
 ## `POST /v1/messages` and `count_tokens`
 
