@@ -34,6 +34,7 @@ import {
   type MemoryWatchdog,
 } from "./memory-watchdog";
 import { getActiveTurnCount } from "./lifecycle";
+import { createRequestHistoryMaintenance } from "./request-history-maintenance";
 import { homeServesKeyedPassiveUsage, startUsageIndexMaintenance, type UsageIndexMaintenance } from "./usage-index-maintenance";
 import { ensureQuotaPoolIdentity } from "../quota-pool/identity";
 import { installApiKeyCooldownPersistence, uninstallApiKeyCooldownPersistence } from "../providers/api-key-cooldown-store";
@@ -83,6 +84,9 @@ let cleanupInProgress = false;
 /** The stopped index maintenance unwinding; the final release waits for it. */
 let usageIndexMaintenanceDrain: Promise<void> | null = null;
 let telemetryLoopGeneration = 0;
+/** Finished Codex CLI updates are cleaned up once, this long after the start, so that the start does not wait for it. */
+const CODEX_UPDATE_RECORD_CLEANUP_DELAY_MS = 5_000;
+let codexUpdateRecordCleanup: ReturnType<typeof setTimeout> | null = null;
 let stopTelemetryLoop: (() => void) | null = null;
 let stopProfileLoop: (() => void) | null = null;
 // This process started under an env opt-out; its clean stop closes the opt-out period (D2).
@@ -137,6 +141,7 @@ function startProcessLoops(applyPolicy: PolicyApply): ProcessLoops {
         const owner = owners.at(-1);
         return owner ? homeServesKeyedPassiveUsage(owner.cooldownHome.config, owner.cooldownHome.dir) : false;
       },
+      afterInspection: createRequestHistoryMaintenance(),
     });
     setLivePolicyOwner(applyPolicy);
     startStorageCleanupScheduler();
@@ -156,6 +161,12 @@ function startProcessLoops(applyPolicy: PolicyApply): ProcessLoops {
     // costs a module record and nothing else.
     setCatalogAutoRefreshClientFanout(refreshConnectedClientsAfterCatalogChange);
     startCatalogAutoRefresh();
+    const configDir = getConfigDir();
+    codexUpdateRecordCleanup = setTimeout(() => {
+      void import("../codex/cli-update-recovery-cleanup").then(cleanup => cleanup.cleanUpCodexCliUpdateRecords(configDir))
+        .catch(() => { /* The next start tries again. */ });
+    }, CODEX_UPDATE_RECORD_CLEANUP_DELAY_MS);
+    codexUpdateRecordCleanup.unref?.();
     // The scheduler starts at its default cadence because resolving the operator's value
     // reads the config barrel. Fire-and-forget: startup must not await an optional
     // subsystem, and the next tick adopts the cadence anyway.
@@ -212,6 +223,7 @@ function startProcessLoops(applyPolicy: PolicyApply): ProcessLoops {
     stopProfileLoop = null;
     clearTelemetryEnvOptOutRefresh();
     memoryWatchdog?.stop();
+    stopCodexUpdateRecordCleanup();
     stateStoreSweeper?.stop();
     usageIndexMaintenance?.stop();
     stopStorageCleanupScheduler();
@@ -221,6 +233,11 @@ function startProcessLoops(applyPolicy: PolicyApply): ProcessLoops {
     setLivePolicyOwner(null);
     throw error;
   }
+}
+
+function stopCodexUpdateRecordCleanup(): void {
+  if (codexUpdateRecordCleanup) clearTimeout(codexUpdateRecordCleanup);
+  codexUpdateRecordCleanup = null;
 }
 
 function stopProcessLoops(): void {
@@ -245,6 +262,7 @@ function stopProcessLoops(): void {
   stopStorageCleanupScheduler();
   stopQuotaResetPoller();
   stopCatalogAutoRefresh();
+  stopCodexUpdateRecordCleanup();
   setCatalogAutoRefreshClientFanout(null);
   setLivePolicyOwner(null);
   unbindCodexAccountEgressConfig();

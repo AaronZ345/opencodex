@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { resolveTrustedWindowsPowerShellExe } from "./windows-elevation";
 import { waitForSubprocessExit } from "./bounded-subprocess";
 
@@ -313,31 +314,51 @@ export function windowsPrivateEntriesAclMatches(stdout: string | Uint8Array, ent
  * so the ACL snapshot is taken once per operation phase, not per path.
  */
 export function windowsEntriesAclMatches(stdout: string | Uint8Array, entries: readonly WindowsAclEntry[]): boolean {
-  if (entries.length === 0) return false;
+  return firstRefusedWindowsEntry(stdout, entries) === null;
+}
+
+/** Index of the first entry its policy refuses, null when all pass, undefined when the read is unusable. */
+function firstRefusedWindowsEntry(stdout: string | Uint8Array, entries: readonly WindowsAclEntry[]): number | null | undefined {
+  if (entries.length === 0) return undefined;
   const run = parseAclProtocol(stdout, entries.length);
-  if (!run) return false;
-  return entries.every((entry, index) => {
-    const parsed = run.entries[index] ?? null;
-    // Runtime roots can predate this token's default owner. Enabled membership is
-    // authoritative here; pairing/secret-file admission retains its stricter policy.
-    switch (entry.policy) {
-      case undefined:
-      case "private": return privateEntryOk(parsed, entry.directory, run);
-      case "private-runtime-directory": return entry.directory && privateEntryOk(parsed, true, run, true);
-      case "write-private": return confinedEntryOk(parsed, run, false, false);
-      case "trusted-ancestry": return confinedEntryOk(parsed, run, true, false);
-      case "machine-write-private": return confinedEntryOk(parsed, run, false, true);
-      case "machine-trusted-ancestry": return entry.directory && confinedEntryOk(parsed, run, true, true);
-      default: return false;
-    }
-  });
+  if (!run) return undefined;
+  const refused = entries.findIndex((entry, index) => !entryMatchesPolicy(run.entries[index] ?? null, entry, run));
+  return refused === -1 ? null : refused;
+}
+
+function entryMatchesPolicy(parsed: ParsedEntry | null, entry: WindowsAclEntry, run: ParsedAclRun): boolean {
+  // Runtime roots can predate this token's default owner. Enabled membership is
+  // authoritative here; pairing/secret-file admission retains its stricter policy.
+  switch (entry.policy) {
+    case undefined:
+    case "private": return privateEntryOk(parsed, entry.directory, run);
+    case "private-runtime-directory": return entry.directory && privateEntryOk(parsed, true, run, true);
+    case "write-private": return confinedEntryOk(parsed, run, false, false);
+    case "trusted-ancestry": return confinedEntryOk(parsed, run, true, false);
+    case "machine-write-private": return confinedEntryOk(parsed, run, false, true);
+    case "machine-trusted-ancestry": return entry.directory && confinedEntryOk(parsed, run, true, true);
+    default: return false;
+  }
+}
+
+interface TimeoutScope { count: number; readonly outer?: TimeoutScope }
+const timeoutScope = new AsyncLocalStorage<TimeoutScope>();
+/** Runs one operation that asks later whether one of its own checks ran out of time. Checks of others do not count. */
+export function withWindowsOwnerAclTimeouts<T>(run: () => T): T {
+  return timeoutScope.run({ count: 0, outer: timeoutScope.getStore() }, run);
+}
+/** Whether a check of the surrounding operation did not finish in time. A refusal alone does not say that. */
+export const windowsOwnerAclTimedOut = (): boolean => (timeoutScope.getStore()?.count ?? 0) > 0;
+function noted(result: WindowsOwnerAclResult): WindowsOwnerAclResult {
+  if (result.timedOut) for (let scope = timeoutScope.getStore(); scope; scope = scope.outer) scope.count++;
+  return result;
 }
 
 /** Fresh, read-only verification; runner failures never disclose paths, SIDs or ACL output. */
 export function verifyWindowsPrivateEntries(entries: readonly WindowsPrivateEntry[], timeoutMs: number): boolean {
   if (entries.length === 0 || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return false;
   try {
-    const result = ownerAclRunner(entries, Math.max(1, Math.min(WINDOWS_OWNER_ACL_TIMEOUT_MS, Math.floor(timeoutMs))));
+    const result = noted(ownerAclRunner(entries, Math.max(1, Math.min(WINDOWS_OWNER_ACL_TIMEOUT_MS, Math.floor(timeoutMs)))));
     return result.success && !result.timedOut && windowsPrivateEntriesAclMatches(result.stdout, entries);
   } catch { return false; }
 }
@@ -398,7 +419,7 @@ export function setWindowsOwnerAclAsyncRunnerForTests(runner: WindowsOwnerAclAsy
 export async function verifyWindowsEntriesAclAsync(entries: readonly WindowsAclEntry[], timeoutMs: number): Promise<boolean> {
   if (entries.length === 0 || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return false;
   try {
-    const result = await ownerAclAsyncRunner(entries, Math.max(1, Math.min(WINDOWS_OWNER_ACL_TIMEOUT_MS, Math.floor(timeoutMs))));
+    const result = noted(await ownerAclAsyncRunner(entries, Math.max(1, Math.min(WINDOWS_OWNER_ACL_TIMEOUT_MS, Math.floor(timeoutMs)))));
     return result.success && !result.timedOut && windowsEntriesAclMatches(result.stdout, entries);
   } catch { return false; }
 }
@@ -409,9 +430,14 @@ export async function verifyWindowsPrivateEntriesAsync(entries: readonly Windows
 
 /** Synchronous admission/commit boundaries use the identical mixed-policy parser. */
 export function verifyWindowsEntriesAcl(entries: readonly WindowsAclEntry[], timeoutMs: number): boolean {
-  if (entries.length === 0 || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return false;
+  return refusedWindowsEntry(entries, timeoutMs) === null;
+}
+
+/** The same check, naming the refused entry by index: null when all pass, undefined when the ACLs could not be read. */
+export function refusedWindowsEntry(entries: readonly WindowsAclEntry[], timeoutMs: number): number | null | undefined {
+  if (entries.length === 0 || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return undefined;
   try {
-    const result = ownerAclRunner(entries, Math.max(1, Math.min(WINDOWS_OWNER_ACL_TIMEOUT_MS, Math.floor(timeoutMs))));
-    return result.success && !result.timedOut && windowsEntriesAclMatches(result.stdout, entries);
-  } catch { return false; }
+    const result = noted(ownerAclRunner(entries, Math.max(1, Math.min(WINDOWS_OWNER_ACL_TIMEOUT_MS, Math.floor(timeoutMs)))));
+    return result.success && !result.timedOut ? firstRefusedWindowsEntry(result.stdout, entries) : undefined;
+  } catch { return undefined; }
 }
