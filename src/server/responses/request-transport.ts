@@ -24,7 +24,7 @@ import { responsesTimeoutProvider, type ResponsesRequestContext, type ResponsesA
 import type { PreparedResponsesRequest } from "./request-prepare";
 import type { OAuthAccessSnapshot } from "../../oauth";
 import {
-  captureOAuthAccountSelection,
+  captureOAuthAccountSelection, sameAutomaticSelectionLine,
   commitOAuthAccountSelection,
   getAccountCredentialWithStatus,
   credentialGeneration,
@@ -37,7 +37,7 @@ import { copyVertexRequestAuthority, hasVertexRequestAuthority, vertexRequestAut
 import { registerProviderResponseProvenance, releaseProviderRequestSlot, waitForProviderRequestSlot, type ProviderRequestSlot } from "../../providers/request-pacing";
 import type { AnthropicImageRecoveryPin } from "./anthropic-image-context";
 import type { AdapterEvent, OcxParsedRequest, OcxProviderConfig, OcxUsage } from "../../types";
-import type { AnthropicAccountSelectionReason } from "../../oauth/anthropic-routing";
+import type { AnthropicAccountSelection, AnthropicAccountSelectionReason } from "../../oauth/anthropic-routing";
 import { resolveAnthropicModelRouteForInstance, routeCandidates, type AnthropicRouteDecision } from "../../oauth/anthropic-model-routes";
 import {
   anthropicRoutingFor,
@@ -45,6 +45,7 @@ import {
   AnthropicAccountCooldownError,
   formatAnthropicProviderForLog,
 } from "../../oauth/anthropic-routing";
+import { anthropicProvenWindowFailoverLimit as computeAnthropicProvenWindowFailoverLimit } from "../../oauth/anthropic-rate-limit-policy";
 import {
   OAuthAccountPausedError,
   OAuthTokenRefreshBusyError,
@@ -300,10 +301,15 @@ export async function prepareResponsesTransport(
   }>();
   const adapterBindings = new WeakMap<ProviderAdapter, DispatchBinding>();
   const rawRunTurns = new WeakMap<ProviderAdapter, NonNullable<ProviderAdapter["runTurn"]>>();
+  /** Choose a pooled account and take its rotation turn in one synchronous step. */
+  const placeOnAnthropicAccount = (): AnthropicAccountSelection => anthropicRouting!.takeAnthropicRotationTurn(
+    anthropicRouting!.resolveAnthropicAccountForSession(anthropicSessionKey, config, Date.now(), anthropicRouteDecision, route.modelId),
+    { config, sessionKey: anthropicSessionKey, routeDecision: anthropicRouteDecision, model: route.modelId });
   const commitResolvedOAuthSelection = async (
     candidate: OAuthAccessSnapshot,
     proactive = false,
     anthropicReason?: AnthropicAccountSelectionReason,
+    preserveSessionAffinity = false,
   ): Promise<OAuthAccessSnapshot | null> => {
     const maxSelectionAttempts = 3;
     for (let attempt = 0; attempt < maxSelectionAttempts; attempt++) {
@@ -336,6 +342,10 @@ export async function prepareResponsesTransport(
         ? admitGenericSessionAccount(config, route.providerName, oauthSelection, candidate, route.modelId, genericAffinityMode)
         : await commitOAuthAccountSelection(route.providerName, candidate.accountId, {
         expectedSelection: oauthSelection,
+        // Another conversation's placement does not outdate this one. A replacement after a refusal has
+        // no reason: when it is outrun, choose again, so that one conversation's requests stay together.
+        allowAutomaticMoves: anthropicReason !== undefined && anthropicInstance !== undefined && anthropicRouting!.isAnthropicAccountPoolEnabled(config)
+          && anthropicRouting!.getEligibleAnthropicAccounts(Date.now(), route.modelId).includes(candidate.accountId),
         expectedCredentialGeneration: candidate.generation,
         requireUsableAccount: true,
       });
@@ -346,7 +356,7 @@ export async function prepareResponsesTransport(
         if (anthropicInstance) anthropicRouteDecision = currentAnthropicRouteDecision();
         if (anthropicInstance !== undefined && !anthropicRouting!.commitAnthropicSelectionRouting(
           candidate.accountId, oauthSelection, committed,
-          { config, sessionKey: anthropicSessionKey, reason: anthropicReason, expectedCredentialGeneration: candidate.generation, routeDecision: anthropicRouteDecision, model: route.modelId },
+          { config, sessionKey: anthropicSessionKey, reason: anthropicReason, expectedCredentialGeneration: candidate.generation, routeDecision: anthropicRouteDecision, model: route.modelId, rotationTurnTaken: anthropicReason !== undefined, preserveSessionAffinity },
         )) return null;
         oauthSelection = committed;
         servingOAuthSnapshot = candidate;
@@ -365,7 +375,7 @@ export async function prepareResponsesTransport(
       // A revision also changes on per-account policy edits. Re-evaluate the selector
       // after credential waits even without a model route, rather than reusing stale active.
       const revisedAnthropic = anthropicInstance !== undefined
-        ? anthropicRouting!.resolveAnthropicAccountForSession(anthropicSessionKey, config, Date.now(), anthropicRouteDecision, route.modelId) : null;
+        ? placeOnAnthropicAccount() : null;
       const revisedAnthropicId = revisedAnthropic?.accountId;
       if (anthropicInstance !== undefined && !revisedAnthropicId) return null;
       if (revisedAnthropic) anthropicReason = revisedAnthropic.reason;
@@ -558,6 +568,7 @@ export async function prepareResponsesTransport(
     requireAnthropicAdmission();
     if (snapshot.provider !== route.providerName) return null;
     if (route.provider.googleMode === "cloud-code-assist" && !snapshot.projectId) return null;
+    if (route.providerName === "github-copilot" && !snapshot.apiBaseUrl) return null;
     const signal = options.abortSignal ?? req.signal;
     let speculative = kiroLoadEnabled && options.accountLoad?.lease?.accountId !== snapshot.accountId
       ? await acquireAccountLease("kiro", snapshot.accountId, { maxConcurrentPerAccount: kiroCap, signal }) : null;
@@ -755,7 +766,10 @@ export async function prepareResponsesTransport(
     }
     const selected = captureOAuthAccountSelection(route.providerName);
     const row = getAccountCredentialWithStatus(route.providerName, binding.snapshot.accountId);
-    return selected?.accountId === binding.selection.accountId && selected?.revision === binding.selection.revision
+    // Another conversation may move the automatic active pointer without revoking this account.
+    return (selected?.accountId === binding.selection.accountId && selected?.revision === binding.selection.revision
+      || anthropicInstance !== undefined && !!selected && anthropicRouting!.isAnthropicAccountPoolEnabled(config)
+        && sameAutomaticSelectionLine(route.providerName, binding.selection, selected))
       && !!row && !row.paused && !row.needsReauth && row.credential.expires > Date.now()
       && (anthropicInstance === undefined || !anthropicRouting!.getAnthropicAccountHealthSnapshot(binding.snapshot.accountId) && !anthropicRatePolicy!.anthropicRatePauseUntil(binding.snapshot.accountId) && !anthropicQuota!.anthropicFamilyRejected(binding.snapshot.accountId, route.modelId))
       && (!genericAffinityMode
@@ -1439,7 +1453,7 @@ export async function prepareResponsesTransport(
         const routeResult = resolveAnthropicModelRouteForInstance(anthropicInstance, config, route.modelId);
         if (routeResult.error) return markProxyError(formatErrorResponse(400, "invalid_request_error", "Invalid Anthropic model routes"));
         anthropicRouteDecision = routeResult.decision;
-        const selection = anthropicRouting!.resolveAnthropicAccountForSession(anthropicSessionKey, config, Date.now(), anthropicRouteDecision, route.modelId);
+        const selection = placeOnAnthropicAccount();
         if (!selection.accountId) {
           if (selection.reason === "paused") return markProxyError(formatErrorResponse(403, "permission_error", "Anthropic OAuth accounts are paused. Resume an account in account settings and retry."));
           // Route names may resemble account IDs; log only the matched rule position.
@@ -1782,6 +1796,7 @@ export async function prepareResponsesTransport(
   ]).size : 0;
   const anthropicFundedAccounts = Math.min(anthropicRosterSize, GENERIC_OAUTH_MAX_ACCOUNTS_PER_REQUEST);
   const anthropicFailoverLimit = Math.max(ANTHROPIC_POOL_MAX_FAILOVERS_PER_REQUEST, anthropicFundedAccounts - 1);
+  const anthropicProvenWindowFailoverLimit = computeAnthropicProvenWindowFailoverLimit(anthropicRosterSize, anthropicFailoverLimit);
   if (fundingAccountId || anthropicPoolAccountId) {
     expandInferenceOAuthSendBudget(options.sendBudget, Math.max(fundedAccounts, anthropicFundedAccounts));
   } else if (isPassthrough && !options.comboAttempt && isCanonicalOpenAiForwardProvider(route.provider)) {
@@ -1789,9 +1804,11 @@ export async function prepareResponsesTransport(
     if (policy) fundChatGptRetryAttempts(options.sendBudget, policy.attempts);
   }
 
+  const triedAnthropicAccountIds = new Set<string>();
   return {
-    genericFailoverLimit, anthropicFailoverLimit,
+    genericFailoverLimit, anthropicFailoverLimit, anthropicProvenWindowFailoverLimit,
     get triedKeyPoolKeys() { return triedKeyPoolKeys; },
+    get triedAnthropicAccountIds() { return triedAnthropicAccountIds; },
     isOAuth401ReplayProvider,
     get sentOAuthSnapshot(): OAuthAccessSnapshot | undefined {
       return sentOAuthSnapshot;
