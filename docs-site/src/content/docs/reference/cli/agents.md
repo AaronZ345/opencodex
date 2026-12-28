@@ -7,11 +7,13 @@ These commands control agent policy and routing, inspect the live proxy, and con
 
 ## Agent policy
 
-### `ocx agent <status|injection|effort|subagents|fallback|roles|sidecar|memory-models|compaction-routing> ...`
+### `ocx agent <status|injection|subagents|fallback|roles|sidecar|request-user-input|memory-models|compaction-routing> ...`
 
-Manage the headless multi-agent roster, effort caps, prompt injection, fallback, and sidecar settings.
+Manage the headless multi-agent roster, prompt injection, fallback, and sidecar settings.
 Use `status` for the current policy. See [Sub-agent surfaces](/guides/sub-agent-surface/) for how
 surface modes, delegation, effort, and fallback behavior fit together.
+
+Use `ocx effort` to inspect or set effort caps.
 
 ```bash
 ocx agent subagents set ark/model-a,openai/gpt-5.5
@@ -152,7 +154,7 @@ Writes add `catalogRefreshPending`: false exits 0 without promising every client
 applied, true exits 1 after saving. Missing/malformed pending evidence is null with
 `verification:"unverified"` and exit 1. Read back before recovery.
 
-### `ocx effort [status|set|clear]`
+### `ocx effort [status|<level>|set|clear|model <provider/model|model>]`
 
 Inspect or change main and subagent reasoning-effort caps through the live proxy, or the local
 configuration when no proxy is available. Cap values are `low`, `medium`, `high`, `xhigh`, `max`,
@@ -269,7 +271,7 @@ Local usage errors retain exit 1; new live usage errors use exit 2.
 
 ## Combo routing
 
-### `ocx combo <list|show|set|remove|stats> ...` · `ocx route combo ...`
+### `ocx combo <list|show|set|remove|test|discover|stats> ...` · `ocx route combo ...`
 
 Manage combo failover and round-robin virtual models. `ocx route combo` is the hierarchical alias;
 combos and routing profiles are distinct resources. Combo targets use
@@ -602,8 +604,8 @@ Counts describe this observed window, not all history. JSONL emits rows only;
 empty matches succeed. Cursor metadata is not a resumable search token.
 
 Selectors include `--surface all|codex|claude|grok`, `--status all|success|errors`,
-`--time-window all|15m|1h|24h`, `--model`, `--provider`, `--conversation`
-(alias `--conversationId`), `--intercepted-only`, `--min-tok-per-sec`,
+`--time-window all|15m|1h|24h`, `--model`, `--provider`, `--conversation`,
+`--intercepted-only`, `--min-tok-per-sec`,
 `--max-tok-per-sec`, and `--protocol-mode all|native|translated|legacy-bridge|blocked|none`.
 Model/provider equality is trimmed and case-insensitive, including
 resolved/served models and attempts. Claude includes Desktop; Codex means absent
@@ -758,6 +760,22 @@ ocx debug usage logs [-f|--follow]
 With no scope, `ocx debug` prints usage and, when the proxy is stopped, the next-start environment
 defaults. Provider debug defaults from `OCX_DEBUG=1` (legacy `OCX_DEBUG_FRAMES=1` also works); usage
 debug defaults from `OPENCODEX_USAGE_DEBUG=1`.
+
+### `ocx budget <status|clear> ...`
+
+Shows how much each running workflow has used of its [workflow limits](/reference/configuration/server/#workflow-limits),
+and lets a refused one continue.
+
+```bash
+ocx budget status
+ocx budget status --root <id> --limit 5 --json
+ocx budget clear --root <id>
+```
+
+`status`, also the bare `ocx budget`, lists running turns, sends and subagents per root conversation, then recent
+refusals with the limit that fired. `--limit` takes 1 to 64. `clear` resets the send and subagent counts of that one
+workflow. Running turns, token spend and the lifetime send count stay as they are. The counts live in the running
+proxy, so both commands need it. On a Remote Link Child they are refused. Run them on the Home. Exit codes are 2 for a usage error and 4 when `clear` names a root that is not tracked.
 
 ## API access
 
@@ -973,7 +991,7 @@ Inspect and set how requests travel between the client APIs and provider wires. 
 | `ocx api protocols [--provider <name>] [--json]` | `GET /api/protocols` | No |
 | `ocx api explain --model <id> --inbound <responses\|chat\|messages> [--feature <key>]... [--json]` | `POST /api/protocols/plan` | No |
 | `ocx api policy [--json]` | `GET /api/protocols` | No |
-| `ocx api policy [--messages <on\|off>] [--unrepresentable <legacy\|reject>] [--forced-tool-choice <default\|refuse\|auto>] [--rollout <switch>=<on\|off>]... [--json]` | `PATCH /api/protocols/settings` | Yes |
+| `ocx api policy [--messages <on\|off>] [--gemini <on\|off>] [--unrepresentable <legacy\|reject>] [--forced-tool-choice <default\|refuse\|auto>] [--rollout <switch>=<on\|off>]... [--json]` | `PATCH /api/protocols/settings` | Yes |
 
 - `protocols` prints the contract version, whether each client API is served and why, the
   unrepresentable policy, every rollout switch, and the policy revision. `--provider` adds the
@@ -984,7 +1002,8 @@ Inspect and set how requests travel between the client APIs and provider wires. 
   the input is not logged.
 - `policy` without a setting flag only reads. With one it sends a single change to the running
   proxy, which validates it, saves the configuration, and answers with the new policy.
-  `--messages off` also turns the Claude integration off, as the dashboard toggle does. Switch
+  `--messages off` also turns the Claude integration off, as the dashboard toggle does.
+  `--gemini` opens or closes the Gemini API and changes nothing else. Switch
   names and combinations are validated by the proxy; for example
   `--rollout managedMessagesNativeOAuth=on` is refused unless `managedMessagesNative` is
   already on or turned on in the same command.
@@ -1007,6 +1026,7 @@ Usage errors exit 2 before any request is sent. `--json` prints the management A
 | `ocx integration client enable --client <id> [--profile <id>] [--overwrite-conflict] [--json]` | Apply the managed file integration. Overwriting a conflicting block requires the explicit flag. |
 | `ocx integration client disable --client <id> [--profile <id>] [--json]` | Remove the selected managed integration through its runtime owner. |
 | `ocx integration client restore --op <opId> [--client aside --profile <id>] [--confirm-drift] [--json]` | Restore a recorded operation; replacing later edits requires explicit drift confirmation. |
+| `ocx connections [--client <codex\|claude-code\|claude-desktop>] [--json]` | Show where each client is wanted to go, where its files point now, who owns them, why the two differ, and which keys switching it back would change. Reads only. A Remote Link Child refuses it before sending a request, because the Home would report its own files. `ocx integration connections` is the same command. |
 | `ocx integration native [list] [--json]` | Read native integration state. |
 | `ocx integration native <claude\|claude-desktop\|codex\|grok> <on\|off> [--json]` | Write the selected native client's configuration through its runtime owner. |
 
@@ -1090,6 +1110,25 @@ ocx claude desktop import <path> [--apply]         Validate and import JSON
 The families are `opus`, `fable`, `sonnet`, and `haiku`; new routes start in `opus`. `none` is valid
 only when that family is empty. Imported files may start with a UTF-8 BOM. Legacy apply flags `--static`, `--hybrid`, and `--discovery-only`
 remain supported. Use `ocx claude config <status|set> ...` for Claude Code settings.
+
+#### Set the Claude Code tier defaults
+
+```bash
+ocx claude config set --tier-model opus=gemini/gemini-3-pro --tier-model haiku=-        # show the change
+ocx claude config set --tier-model opus=gemini/gemini-3-pro --tier-model haiku=- --yes  # save it
+ocx claude config tier-defaults                                   # preview Claude's settings.json
+ocx claude config tier-defaults --yes --plan-fingerprint <token>  # apply that preview
+```
+
+`set --tier-model` takes `opus`, `sonnet`, `haiku` or `fable`, and `-` clears a tier. Tiers you do not
+name keep their value. It must be the only setting in the command. Its JSON is
+`{ saved, changes: [{ tier, before, after }], warnings }`.
+
+`tier-defaults` writes the saved models to the Claude settings of the machine that runs the proxy, for
+programs that start `claude` without `ocx`. Neither command writes without `--yes`. With
+`--plan-fingerprint` only the preview you reviewed is applied. If the settings or the saved tiers
+changed since, the command exits 5 and applies nothing. See
+[Tier defaults](/guides/claude-code/#tier-defaults-for-cli-and-external-launchers) for labels and backups.
 
 #### Read or save the selected runtime's Desktop profile
 
@@ -1359,6 +1398,35 @@ missing/mismatched/read-failed observation stays `verification:"unverified"` wit
 substituted for observations. Combined desktop switches retain stored/effective
 and apply facts. Pending catalog or deferred/refused native apply is distinct from
 a saved setting. False pending is not proof that every client has reloaded.
+
+The options below also change the running proxy. An invalid value exits 2 and nothing is written.
+
+| Setting | Options |
+| --- | --- |
+| [Refused replays](/reference/configuration/server/#upstream-transport-recovery) | `--replay-refusal-retryable <on\|off>` |
+| [Auto speed](/guides/codex-app-models/#auto-speed) | `--auto-speed <on\|off>`, `--auto-speed-default <inherit\|auto>`, `--auto-speed-reserve <0-99>` |
+| [Fallback while the main account is locked](/reference/cli/providers-accounts/#main-account-quota-protection) | `--main-account-hard-lock-fallback <on\|off\|clear>`, `--main-account-hard-lock-fallback-model <model>`, `--main-account-hard-lock-fallback-effort <effort\|->` |
+| [Additional summary instructions](/reference/configuration/server/#compaction-routing) | `--compaction-instructions <text\|->`, at most 8,192 characters |
+| [Compaction recovery](/guides/codex-integration/#emergency-compaction-model-opt-in) | `--compaction-recovery <on\|off\|clear>`, `--compaction-recovery-model <model>`, `--compaction-recovery-devin-invalid-argument <on\|off>`, `--expected-revision <revision>` |
+| [Reasoning retention](/reference/configuration/server/#reasoning-retention-during-compaction) | `--reasoning-retention <on\|off\|clear>`, `--reasoning-retention-max-percent <percent\|->`, `--reasoning-retention-max-tokens <tokens\|->` |
+
+The command changes only the parts you name. `off` keeps the stored model or limits, `clear` removes the
+whole setting. Where the table shows `-`, it removes that part. A model has no `-` form. Setting a retention limit does not turn retention on.
+
+```bash
+ocx system settings --compaction-recovery on --compaction-recovery-model vendor/backup --json
+ocx system settings --compaction-recovery off --expected-revision <revision> --json
+```
+
+Compaction recovery has a revision, shown as `compactionRecoveryRevision` in
+`ocx system settings --json` and in the result of a recovery write. The command sends the revision it just
+read. If someone else saves recovery in between, it exits 5 and writes none of its options. Pass
+`--expected-revision` to check against a revision you read earlier. The other settings have no revision,
+so the last save wins.
+
+`ocx system diagnostics windows-replace-retries [--json]` shows how often the running proxy had to repeat
+a file replace on Windows because another process held the file. Each line names the writer and the
+error code. The counters start at zero when the proxy starts and stay empty on other systems.
 
 `ocx system update` updates OpenCodex itself. The separate Codex CLI inspection surface is:
 

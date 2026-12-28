@@ -7,7 +7,7 @@ opencodex makes Codex route through the proxy by editing two things Codex reads:
 (`$CODEX_HOME/config.toml`, default `~/.codex/config.toml`) and its model catalog. Every edit is
 idempotent and reversible.
 
-The **Connect** overview has a Codex switch for this native integration. Its switch shows
+The **Route** overview has a Codex switch for this native integration. Its switch shows
 the latest saved desired state from OpenCodex's configuration, including immediately after a toggle, while the badge reports whether Codex is
 currently observed using the proxy; during cleanup those can briefly differ while the badge
 continues to report the observed state. Disabling names the effective Codex config
@@ -713,7 +713,7 @@ enough context for the failed input.
 Enabling recovery permits that model's provider to receive the compaction history and charge
 for the extra attempt when recovery runs; ordinary successful compactions incur no extra call.
 The option is off when absent or disabled. The existing authenticated management API accepts
-this block through `PUT /api/settings`; send `compactionRecovery: null` to remove it. A direct
+this block through `PUT /api/settings`; send `compactionRecovery: null` to remove it. From a terminal, use `ocx system settings --compaction-recovery on --compaction-recovery-model <model>`. A direct
 file edit should follow the normal stopped-proxy configuration workflow. This setting does not
 change sign-in, the conversation's ordinary model, Codex's provider ID, or the desktop composer.
 

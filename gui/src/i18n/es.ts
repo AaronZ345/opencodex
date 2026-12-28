@@ -3,8 +3,11 @@ import { accountProbeCopy } from "./account-probe-copy";
 import { shellV2Copy } from "./shell-v2-copy";
 import { codexCliUpdateCopy } from "./codex-cli-update-copy";
 import { remoteLinkDiagnosticsCopy } from "./remote-link-diagnostics-copy";
+import { logsHistoryCopy } from "./logs-history-copy";
+import { remoteLinkParityCopy } from "./remote-link-parity-copy";
 import { clientDeliveryCopy } from "./client-delivery-copy";
 import { remoteLinkChildCopy } from "./remote-link-child-copy";
+import { remoteLinkChildQuotaCopy } from "./remote-link-child-quota-copy";
 import { gatewayClientsCopy } from "./gateway-clients-copy";
 import { apiKeyPoliciesCopy } from "./api-key-policies-copy";
 import { connectionsCopy } from "./connections-copy";
@@ -166,8 +169,11 @@ export const es = {
   ...shellV2Copy("es"),
   ...codexCliUpdateCopy("es"),
   ...remoteLinkDiagnosticsCopy("es"),
+  ...logsHistoryCopy("es"),
+  ...remoteLinkParityCopy("es"),
   ...clientDeliveryCopy("es"),
   ...remoteLinkChildCopy("es"),
+  ...remoteLinkChildQuotaCopy("es"),
   ...gatewayClientsCopy("es"),
   ...apiKeyPoliciesCopy("es"),
   ...connectionsCopy("es"),
@@ -470,7 +476,6 @@ export const es = {
   "app.logoAria": "Logo opencodex",
   "app.claudeOn": "Claude activado",
   "app.claudeOff": "Claude desactivado",
-  "theme.label": "Tema",
   "theme.light": "Claro",
   "theme.dark": "Oscuro",
   "theme.system": "Sistema",
@@ -663,6 +668,12 @@ export const es = {
   "dash.status": "Estado",
   "dash.online": "En línea",
   "dash.offline": "Fuera de línea",
+  "dash.engine.running": "Motor en ejecución",
+  "dash.engine.requested": "Motor solicitado",
+  "dash.engine.rust": "Rust no está disponible en esta versión.",
+  "dash.engine.unknown": "Esta versión no reconoce el motor solicitado.",
+  "dash.engine.lock": "OpenCodex no puede bloquear este directorio de inicio. No se puede cambiar de motor.",
+  "dash.engine.unavailable": "Selección de motor no disponible. Revisa config.json.",
   "dash.version": "Versión",
   "dash.uptime": "Tiempo de actividad",
   "dash.providers": "Proveedores",
@@ -1360,7 +1371,6 @@ export const es = {
   "logs.autoRefresh": "Actualizar automáticamente",
   "logs.noRequests": "No hay solicitudes todavía.",
   "logs.loadError": "No se pudo cargar los registros de solicitud.",
-  "logs.filter.surface.label": "Superficie",
   "logs.filter.model.all": "Todos los modelos",
   "logs.filter.provider.label": "Proveedor",
   "logs.filter.provider.all": "Todos los proveedores",
@@ -1414,8 +1424,6 @@ export const es = {
   "logs.cost.lowerBound": "≥{amount}",
   "logs.cost.unavailable": "—",
   "logs.detail.conversation": "Conversación",
-  "logs.badge.claude": "Claude",
-  "logs.badge.grok": "Grok",
   "logs.col.time": "Hora",
   "logs.col.request": "Solicitud",
   "logs.col.model": "Modelo",
@@ -1799,7 +1807,6 @@ export const es = {
   "usage.companion.modelsShowAll": "Mostrar todo",
   "usage.companion.hideProviders": "Ocultar proveedores",
   "usage.workspace.report": "Informe de uso",
-  "usage.workspace.sections": "Secciones de uso",
   "usage.coverage.measured": "Medidos",
   "usage.coverage.reported": "Proveedor informó",
   "usage.coverage.estimated": "Estimaciones",
@@ -1811,8 +1818,6 @@ export const es = {
   "usage.col.inputTokens": "Entrada tokens",
   "usage.col.outputTokens": "Salida tokens",
   "usage.col.tokPerSec": "Tok/s de salida",
-  "usage.col.cacheHits": "Caché hits",
-  "usage.col.cacheWrites": "Caché escribe",
   "usage.col.cacheHitRate": "Tasa de éxito",
   "usage.throughput.title": "Rendimiento de salida de extremo a extremo: suma de los tokens de salida dividida entre la suma del tiempo transcurrido en {samples} intentos medidos. Incluye la espera anterior a la decodificación, por lo que resulta menor que la velocidad de decodificación sostenida; se excluyen las solicitudes sin tokens o duración medidos.",
   "usage.throughput.unmeasured": "Ninguna solicitud para esta fila informó tanto la salida tokens como la duración, por lo que no hay rendimiento promedio.",
@@ -2041,12 +2046,10 @@ export const es = {
   "modal.freeTierTitle": "Nivel libre",
   "modal.subscriptionCliTitle": "Suscripción CLI, no una clave API",
   "modal.subscriptionCliWarning": "Este proveedor no usa una clave API. Controla el {cli} oficial con sesión iniciada en este equipo ({cmd}) y factura a esa cuenta de suscripción de {plan}. OpenCodex no guarda ninguna clave para él, y una clave introducida aquí nunca se usa. Para facturar con clave API, añade {apiProvider} en su lugar.",
-  "modal.subscriptionCliWarningAgy": "Este proveedor usa la CLI oficial de Antigravity con sesión iniciada en el host del proxy ({cmd}). El uso se factura a esa cuenta de Google Antigravity. Google permite usar la CLI sin modificar a través de sus interfaces compatibles, incluso como herramienta o subagente. De forma predeterminada, este preajuste de OpenCodex limita el uso a turnos interactivos dirigidos por el usuario. OpenCodex rechaza los turnos de subagentes, los combos y el enrutamiento de respaldo de subagentes, y comprueba la localidad a partir de la conexión que ve. Un relay de loopback no declarado puede hacer que las solicitudes remotas parezcan locales si no envía encabezados de reenvío. Para el listener público, declara el proxy inverso en dashboardTrustedProxy o mantén este puerto fuera del relay. Si el proxy se inicia con OCX_AGY_ACP_DELEGATION=1, desaparecen los rechazos por tipo de turno y por localidad para las solicitudes que eligen este proveedor, y cualquier cliente que el proxy admita puede consumir la cuota de esta cuenta. También desactiva las herramientas integradas de archivos, comandos y subagentes de agy en las sesiones nuevas y reanudadas, incluso sin herramientas del cliente. Los combos y el respaldo de subagentes no pueden seleccionarlo directamente, aunque una redirección existente hacia él sigue aplicándose. No se necesita ni se guarda ninguna clave API. Para cargas programáticas o compartidas, añade {apiProvider} en su lugar.",
+  "modal.subscriptionCliWarningAgy": "Este proveedor usa la CLI oficial de Antigravity con sesión iniciada en el host del proxy ({cmd}). El uso se factura a esa cuenta de Google Antigravity. Google permite usar la CLI sin modificar a través de sus interfaces compatibles, incluso como herramienta o subagente. De forma predeterminada, puede usarlo cualquier cliente que el proxy admita, incluidos los subagentes, los combos, la compactación automática y los hubs conectados, y cada solicitud consume la cuota de esta cuenta. Para limitarlo a turnos locales dirigidos por el usuario, activa la restricción en los ajustes de este proveedor o inicia el proxy con OCX_AGY_ACP_DELEGATION=0. OpenCodex siempre desactiva aquí las herramientas integradas de archivos, comandos y subagentes de agy, incluso sin herramientas del cliente. No se necesita ni se guarda ninguna clave API. Para cargas programáticas o compartidas, añade {apiProvider} en su lugar.",
   "modal.freeTierDefault": "No se requiere ninguna tecla API. Trabaja fuera de la caja.",
   "modal.tab.accounts": "Cuentas",
-  "modal.tab.free": "Libre",
   "modal.tab.local": "Local",
-  "modal.tab.paid": "Pagado",
   "modal.noteMore": "Mostrar descripción completa",
   "modal.searchResults": "Resultados de {count} en {tiers}",
   "modal.accountsHint": "Inicie sesión en las cuentas de ChatGPT/Codex, los proveedores de OAuth y las cuentas clave de API aquí. OpenAI está construido en el registro — en lugar de agregarlo nuevamente.",
@@ -2133,7 +2136,7 @@ export const es = {
   "pws.noMatchFilters": "Ningún proveedor coincide con los filtros.",
   "pws.noProvidersConfigured": "No hay proveedores configurados.",
   "pws.workspaceMainAria": "Detalles del proveedor",
-  "pws.detailComingSoon": "La vista de detalle próximamente — utiliza la vista clásica para administrar este proveedor.",
+  "pws.detailComingSoon": "Los detalles del proveedor estarán disponibles próximamente.",
   "pws.selectPrompt": "Selecciona un proveedor de la lista.",
   "pws.connectFirst": "Conecta a tu primer proveedor",
   "pws.empty.browseFree": "Navegar por proveedores gratuitos",
@@ -2696,7 +2699,6 @@ export const es = {
   "nav.expandSidebar": "Ampliar la barra lateral",
   "pws.refreshAllQuotas": "Actualizar todas las cuotas",
   "pws.quotaRefreshDone": "Comprobación de cuota completa",
-  "integrations.subtitle": "Conectar clientes a opencodex, administrar credenciales y restaurar la configuración del cliente.",
   "integrations.tabsLabel": "Superficies de integración",
   "integrations.tab.overview": "Descripción general",
   "integrations.tab.keys": "Claves",
@@ -3549,7 +3551,7 @@ export const es = {
   "anthropicGrant.unresolvedPrior": "Aún no se confirma un intento anterior de restablecimiento en esta cuenta. Reintenta esa operación antes de iniciar otra.",
   "anthropicGrant.expired": "El primer intento no pudo ser confirmado a tiempo. Vuelva a leer la cuenta antes de usar un restablecimiento.",
   "anthropicGrant.identityMismatch": "Ese restablecimiento pertenece a otra cuenta. Cierre este cuadro de diálogo y vuelva a empezar.",
-  "resetSession.required": "Este inicio de sesión del panel no puede usar restablecimientos. Se necesita una sesión local del panel o un navegador emparejado con ocx gui pair --origin <dirección del panel>; el token de administrador no basta, ni siquiera en un dispositivo recordado. Un proxy independiente vinculado a una dirección que no es de loopback, como 0.0.0.0, no admite ninguna de las dos opciones.",
+  "resetSession.required": "Este inicio de sesión del panel no puede usar restablecimientos. Se necesita una sesión local del panel o un navegador emparejado con ocx gui pair --origin <dirección del panel>; el token de administrador no basta, ni siquiera en un dispositivo recordado.",
   "anthropicGrant.journalBusy": "El diario de reinicio está ocupado o no disponible. No se usó nada; inténtalo de nuevo en un momento.",
   "anthropicGrant.failed": "La solicitud de restablecimiento falló. Revisa la cuenta antes de volver a intentarlo.",
   "anthropicGrant.noOperationId": "Este navegador no puede generar un ID de solicitud, por lo que los restablecimientos se desactivan aquí.",

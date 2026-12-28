@@ -3,8 +3,11 @@ import { accountProbeCopy } from "./account-probe-copy";
 import { shellV2Copy } from "./shell-v2-copy";
 import { codexCliUpdateCopy } from "./codex-cli-update-copy";
 import { remoteLinkDiagnosticsCopy } from "./remote-link-diagnostics-copy";
+import { logsHistoryCopy } from "./logs-history-copy";
+import { remoteLinkParityCopy } from "./remote-link-parity-copy";
 import { clientDeliveryCopy } from "./client-delivery-copy";
 import { remoteLinkChildCopy } from "./remote-link-child-copy";
+import { remoteLinkChildQuotaCopy } from "./remote-link-child-quota-copy";
 import { gatewayClientsCopy } from "./gateway-clients-copy";
 import { apiKeyPoliciesCopy } from "./api-key-policies-copy";
 import { connectionsCopy } from "./connections-copy";
@@ -170,8 +173,11 @@ export const en = {
   ...shellV2Copy("en"),
   ...codexCliUpdateCopy("en"),
   ...remoteLinkDiagnosticsCopy("en"),
+  ...logsHistoryCopy("en"),
+  ...remoteLinkParityCopy("en"),
   ...clientDeliveryCopy("en"),
   ...remoteLinkChildCopy("en"),
+  ...remoteLinkChildQuotaCopy("en"),
   ...gatewayClientsCopy("en"),
   ...apiKeyPoliciesCopy("en"),
   ...connectionsCopy("en"),
@@ -475,7 +481,6 @@ export const en = {
   "app.logoAria": "opencodex logo",
   "app.claudeOn": "Claude ON",
   "app.claudeOff": "Claude OFF",
-  "theme.label": "Theme",
   "theme.light": "Light",
   "theme.dark": "Dark",
   "theme.system": "System",
@@ -671,6 +676,12 @@ export const en = {
   "dash.status": "Status",
   "dash.online": "Online",
   "dash.offline": "Offline",
+  "dash.engine.running": "Running engine",
+  "dash.engine.requested": "Requested engine",
+  "dash.engine.rust": "Rust is unavailable in this version.",
+  "dash.engine.unknown": "This version does not recognize the requested engine.",
+  "dash.engine.lock": "OpenCodex cannot lock this home. Engine changes are blocked.",
+  "dash.engine.unavailable": "Engine selection unavailable. Check config.json.",
   "dash.version": "Version",
   "dash.uptime": "Uptime",
   "dash.providers": "Providers",
@@ -1373,7 +1384,6 @@ export const en = {
   "logs.autoRefresh": "Auto-refresh",
   "logs.noRequests": "No requests yet.",
   "logs.loadError": "Could not load request logs.",
-  "logs.filter.surface.label": "Surface",
   "logs.filter.model.all": "All models",
   "logs.filter.provider.label": "Provider",
   "logs.filter.provider.all": "All providers",
@@ -1427,8 +1437,6 @@ export const en = {
   "logs.cost.lowerBound": "≥{amount}",
   "logs.cost.unavailable": "—",
   "logs.detail.conversation": "Conversation",
-  "logs.badge.claude": "Claude",
-  "logs.badge.grok": "Grok",
   "logs.col.time": "Time",
   "logs.col.request": "Request",
   "logs.col.model": "Model",
@@ -1814,7 +1822,6 @@ export const en = {
   "usage.companion.modelsShowAll": "Show all",
   "usage.companion.hideProviders": "Hide providers",
   "usage.workspace.report": "Usage report",
-  "usage.workspace.sections": "Usage sections",
   "usage.coverage.measured": "Measured",
   "usage.coverage.reported": "Provider reported",
   "usage.coverage.estimated": "Estimated",
@@ -1826,8 +1833,6 @@ export const en = {
   "usage.col.inputTokens": "Input tokens",
   "usage.col.outputTokens": "Output tokens",
   "usage.col.tokPerSec": "Output tok/s",
-  "usage.col.cacheHits": "Cache hits",
-  "usage.col.cacheWrites": "Cache writes",
   "usage.col.cacheHitRate": "Hit rate",
   "usage.throughput.title": "End-to-end output throughput: summed output tokens over summed wall-clock duration across {samples} measured attempt(s). It includes pre-decode wait time, so it runs below steady-state decode speed; requests without measured tokens or duration are excluded.",
   "usage.throughput.unmeasured": "No request for this row reported both output tokens and duration, so there is no throughput to average.",
@@ -2057,12 +2062,10 @@ export const en = {
   "modal.freeTierTitle": "Free tier",
   "modal.subscriptionCliTitle": "Subscription CLI, not an API key",
   "modal.subscriptionCliWarning": "This provider does not use an API key. It drives the official {cli} signed in on this machine ({cmd}) and bills that {plan} subscription account. OpenCodex stores no key for it, and a key entered here is never used. For API-key billing, add {apiProvider} instead.",
-  "modal.subscriptionCliWarningAgy": "This provider uses the official Antigravity CLI signed in on the proxy host ({cmd}). Usage bills that Google Antigravity account. Google allows supported use of the unmodified CLI, including calls to it as a tool or subagent. By default, this OpenCodex preset limits use to interactive, user-directed turns. OpenCodex refuses subagent turns, combos and subagent fallback routing, and checks locality from the connection it sees. An undeclared loopback relay can make remote requests appear local if it passes no forwarding headers. For the public listener, declare the reverse proxy in dashboardTrustedProxy or keep this port out of the relay. Starting the proxy with OCX_AGY_ACP_DELEGATION=1 lifts the turn-type and locality refusals for requests that select this provider, and every client the proxy admits can then spend this account's quota. It also disables agy's built-in file, command and subagent tools on new and resumed sessions, even without client tools. Combos and subagent fallback can't select it directly, though an existing redirect to it still applies. No API key is needed or stored. For programmatic or shared workloads, add {apiProvider} instead.",
+  "modal.subscriptionCliWarningAgy": "This provider uses the official Antigravity CLI signed in on the proxy host ({cmd}). Usage bills that Google Antigravity account. Google allows supported use of the unmodified CLI, including calls to it as a tool or subagent. By default, every client the proxy admits can use it, including subagents, combos, automatic compaction and connected hubs, and each request spends this account's quota. To limit it to local, user-directed turns, turn on the restriction in this provider's settings or start the proxy with OCX_AGY_ACP_DELEGATION=0. OpenCodex always disables agy's built-in file, command and subagent tools here, even without client tools. No API key is needed or stored. For programmatic or shared workloads, add {apiProvider} instead.",
   "modal.freeTierDefault": "No API key required. Works out of the box.",
   "modal.tab.accounts": "Accounts",
-  "modal.tab.free": "Free",
   "modal.tab.local": "Local",
-  "modal.tab.paid": "Paid",
   "modal.noteMore": "Show full description",
   "modal.searchResults": "{count} results across {tiers}",
   "modal.accountsHint": "Sign in to ChatGPT/Codex, OAuth providers, and API-key accounts here. OpenAI is built in — log in rather than adding it again.",
@@ -2149,7 +2152,7 @@ export const en = {
   "pws.noMatchFilters": "No providers match the filters.",
   "pws.noProvidersConfigured": "No providers configured.",
   "pws.workspaceMainAria": "Provider details",
-  "pws.detailComingSoon": "Detail view coming soon — use the classic view to manage this provider.",
+  "pws.detailComingSoon": "Provider details are coming soon.",
   "pws.selectPrompt": "Select a provider from the list.",
   "pws.connectFirst": "Connect your first provider",
   "pws.empty.browseFree": "Browse free providers",
@@ -2712,7 +2715,6 @@ export const en = {
   "nav.expandSidebar": "Expand sidebar",
   "pws.refreshAllQuotas": "Refresh all quotas",
   "pws.quotaRefreshDone": "Quota check complete",
-  "integrations.subtitle": "Connect clients to opencodex, manage credentials, and restore client configuration.",
   "integrations.tabsLabel": "Integration surfaces",
   "integrations.tab.overview": "Overview",
   "integrations.tab.keys": "API Keys",
@@ -3571,7 +3573,7 @@ export const en = {
   "anthropicGrant.unresolvedPrior": "An earlier reset attempt on this account is not confirmed yet. Retry that attempt instead of starting a new one.",
   "anthropicGrant.expired": "The earlier attempt could not be confirmed in time. Re-read the account before using a reset.",
   "anthropicGrant.identityMismatch": "That reset belongs to another account. Close this dialog and start again.",
-  "resetSession.required": "This dashboard sign-in cannot use resets. They need a local dashboard session or a browser paired with ocx gui pair --origin <dashboard address>; the admin token is not enough, even on a remembered device. A standalone proxy bound to a non-loopback address such as 0.0.0.0 supports neither.",
+  "resetSession.required": "This dashboard sign-in cannot use resets. They need a local dashboard session or a browser paired with ocx gui pair --origin <dashboard address>; the admin token is not enough, even on a remembered device.",
   "anthropicGrant.journalBusy": "The reset journal is busy or unavailable. Nothing was used; try again in a moment.",
   "anthropicGrant.failed": "The reset request failed. Check the account before trying again.",
   "anthropicGrant.noOperationId": "This browser cannot generate a request ID, so resets are disabled here.",

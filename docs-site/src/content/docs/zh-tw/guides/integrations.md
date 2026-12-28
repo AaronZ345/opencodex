@@ -3,7 +3,7 @@ title: 整合
 description: 從儀表板把 opencodex 連接到 OpenCode、Pi、OMP、Hermes、OpenClaw、Kimi Code、gjc、DeepSeek Harness、MiniMax Code、ZCode、Prime Agent、Aside、Raycast、omo、Cline CLI、Kilo、Command Code 與 Factory Droid——每個客戶端一個開關，每次寫入前都會先備份。
 ---
 
-**連線** 分頁會把 opencodex 的 provider 區塊寫入客戶端自己的設定檔，也會把它移除。共有十八個客戶端以這種方式運作，每個都有一個開關：
+**路由** 分頁會把 opencodex 的 provider 區塊寫入客戶端自己的設定檔，也會把它移除。共有十八個客戶端以這種方式運作，每個都有一個開關：
 
 在 Windows 上，要求絕對路徑的覆寫值必須包含磁碟機代號（`C:\Users\me\client`）或 UNC 共用（`\\server\share\client`）。`\Users\me\client` 和 `/client/config` 依賴目前的磁碟機，因此會被拒絕。明確支援 `~` 的選擇器仍以有效家目錄展開；Gentle Shell 不展開 `~`。
 
@@ -46,7 +46,7 @@ MiniMax Code 依序遵循 `MINIMAX_DATA_DIR`、`MAVIS_DATA_DIR`，最後才回�
 目前選取的 effort 不會被覆寫。
 
 Raycast 有兩個前提。Custom Providers 是 **Raycast Pro** 功能：免費方案下檔案仍會被寫入，但
-`ocx integration client status --client raycast` 與 **連線** 頁面會回報警告，因為 Raycast 不會讀取它。
+`ocx integration client status --client raycast` 與 **路由** 頁面會回報警告，因為 Raycast 不會讀取它。
 另外，Raycast 只有在你開啟一次 Raycast → Settings → AI → **Reveal Providers Config** 後才會建立
 `ai` 資料夾；opencodex 以該資料夾作為安裝訊號，在它存在之前都會回報客戶端尚未安裝。Raycast 在
 macOS 與 Windows 上同樣讀取 `~/.config/raycast/ai/providers.yaml`，且不遵循 `XDG_CONFIG_HOME`，
@@ -107,6 +107,23 @@ opencodex 從自己的環境讀取這些變數。如果你的 gateway 以 profil
 停用只移除 opencodex 記錄為自己寫入的條目。如果你的檔案在我們寫入之後有變更，後續行為取決於我們自己的條目是否完好，以及檔案的格式。對於嚴格 JSON 設定檔（OpenCode、Pi），在我們的區塊**旁邊**進行的編輯——例如新增 MCP 伺服器或你自己的 provider——會顯示為**需要更新**：重新整理會在保留你的條目的前提下合併寫入，但格式可能會被正規化。例外情況是 JSON 無法精確重寫的內容——例如 `1e999` 這類非有限數字、重寫會被四捨五入的數字（極大的整數，或小到會塌縮成零的數字）、`-0`、同一個物件裡重複出現的鍵，或巢狀層數超過 1000 層——此時開關會鎖定，確保沒有任何值被悄悄改動或刪除。**OMP、DSH、Hermes 與 Kimi Code** 同樣不受旁邊編輯影響，但原因不同：它們的 writer 只逐位元組修補自己管理的 provider 片段，檔案其餘部分從不會被重寫。至於其餘可以包含註解的格式（OpenClaw、gjc、MiniMax Code、Raycast——以整份文件寫出的 YAML 與 JSON5），或當我們自己的條目被編輯過時，開關會鎖定，停用會拒絕執行，而不是猜測哪些編輯是你的。
 
 Hermes 的會話標識升級是上述衝突規則的特例：既有受管設定僅新增 `session_affinity_header: session-id` 時，可透過 **Apply** 接納；其他受管欄位的修改仍會衝突。升級前，背景重新整理也會暫停此整合的模型清單更新。此設定適用於該 provider 的所有模型，需要支援此能力的 Hermes 版本，且不保證快取命中率。詳見[英文升級說明](/guides/integrations/#hermes-session-affinity)。
+
+<a id="interrupted-changes"></a>
+
+## 中斷的變更
+
+如果 opencodex 在修改用戶端設定時被強制終止，或機器斷電，該變更的記錄會保留在 opencodex 設定目錄的 `integrations` 資料夾中。下一次 `ocx start`、對同一用戶端的下一次變更，或 `ocx uninstall` 會據此完成或復原該變更。你在這段期間對檔案所做的編輯會保留。
+
+如果無法處理該變更，`ocx uninstall` 會在刪除 opencodex 設定目錄之前停止，因為這份記錄可能是用戶端檔案中某個設定區塊來自 opencodex 的唯一證據。此時服務與代理可能已經停止並移除。訊息會列出用戶端與原因，必要時也會列出記錄檔。
+
+| 訊息中的原因 | 處理方式 |
+| --- | --- |
+| 用戶端目錄不存在（**is missing**） | 重新連接磁碟或還原該目錄，然後再次執行 `ocx uninstall`。如果用戶端已永久移除，請刪除訊息中指出的記錄，再重新執行。如果該目錄之後又出現，你需要自行移除其中的 opencodex 設定區塊。 |
+| 由較新的版本寫入（**a newer opencodex version wrote it**） | 安裝該版本或更新的版本，並用它執行 `ocx uninstall`。不要刪除記錄：舊版本無法判斷該變更做了什麼。 |
+| 目前的設定未指向該檔案（**is not a file this configuration names**） | 重新設定變更時使用的變數，例如 `CLINE_DIR` 或 `OPENCODE_CONFIG`，或將目錄設為可寫入，然後再次執行 `ocx uninstall`。 |
+| `integration_mutation_busy` | 另一個程序正在修改該用戶端。等它完成後再次執行 `ocx uninstall`。 |
+
+記錄包含用戶端設定的副本，可能含有憑證，請勿分享。損壞的記錄會以 `.corrupt` 結尾的名稱保留在原處，不會阻擋任何操作。Cline 是例外，因為它的變更涉及兩個檔案：記錄損壞，或中斷後編輯過其中一個檔案，都會使解除安裝停止。請先關閉 Cline，再依訊息指示操作。
 
 ## 預覽並確認變更
 

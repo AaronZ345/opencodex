@@ -3,7 +3,7 @@ title: Entegrasyonlar
 description: Kontrol panelinden OpenCode, Pi, OMP, Hermes, OpenClaw, Kimi Code, gjc, DeepSeek Harness, MiniMax Code, ZCode, Prime Agent, Aside, Raycast, omo, Cline CLI, Kilo, Command Code ve Factory Droid'u opencodex'e bağlayın — istemci başına tek bir anahtar ve her yazmadan önce alınan bir yedek.
 ---
 
-**Bağlantı** sekmesi, opencodex'in sağlayıcı bloğunu istemcinin kendi
+**Rota** sekmesi, opencodex'in sağlayıcı bloğunu istemcinin kendi
 yapılandırma dosyasına yazar ve tekrar kaldırır. On sekiz istemci bu şekilde
 çalışır, her biri bir anahtarla:
 
@@ -55,7 +55,7 @@ yönettiği geçerli çaba seçimi korunur.
 
 Raycast'in iki ön koşulu vardır. Özel sağlayıcılar (Custom Providers) bir **Raycast Pro**
 özelliğidir: ücretsiz planda dosya yine yazılır, ancak Raycast onu okumayacağı için
-`ocx integration client status --client raycast` ve **Bağlantı** sayfası bir uyarı
+`ocx integration client status --client raycast` ve **Rota** sayfası bir uyarı
 bildirir. Ayrıca Raycast `ai` klasörünü yalnızca Raycast → Settings → AI →
 **Reveal Providers Config** seçeneğini bir kez açtığınızda oluşturur; opencodex bu
 klasörü kurulum sinyali olarak kullanır ve klasör var olana kadar istemciyi kurulu değil
@@ -181,6 +181,30 @@ kendi girdilerimiz düzenlenmişse, anahtar kilitlenir ve hangi düzenlemelerin
 size ait olduğunu tahmin etmek yerine devre dışı bırakmayı reddeder.
 
 Hermes istisnası: yönetilen bloğa yalnızca `session_affinity_header: session-id` eklenmişse **Apply** ile benimsenebilir; diğer yönetilen alan değişiklikleri çakışma olarak kalır. Uygulanana kadar arka plandaki model listesi güncellemeleri de bekletilir. Ayar provider içindeki tüm modeller için geçerlidir ve bu özelliği destekleyen bir Hermes sürümü gerektirir; önbellek isabet oranı garanti edilmez. [İngilizce yükseltme açıklamasına](/guides/integrations/#hermes-session-affinity) bakın.
+
+<a id="interrupted-changes"></a>
+
+## Yarıda kalan değişiklikler
+
+opencodex bir istemcinin yapılandırmasını değiştirirken zorla kapatılırsa veya makinenin gücü kesilirse, bu değişikliğin kaydı
+opencodex yapılandırma dizinindeki `integrations` klasöründe kalır. Sonraki `ocx start`, aynı istemcideki sonraki değişiklik
+veya `ocx uninstall` bu kayıtla değişikliği tamamlar ya da geri alır. Bu arada dosyada yaptığınız düzenlemeler korunur.
+
+Böyle bir değişiklik sonuçlandırılamazsa `ocx uninstall`, opencodex yapılandırma dizinini silmeden önce durur. Çünkü istemci
+dosyasındaki bir bloğun opencodex'e ait olduğunun tek kanıtı bu kayıt olabilir. Servis ve proxy bu noktada zaten durdurulmuş ve
+kaldırılmış olabilir. İleti istemciyi, nedeni ve gerektiğinde kayıt dosyasını belirtir.
+
+| İletideki neden | Yapılacak işlem |
+| --- | --- |
+| İstemcinin dizini yok (**is missing**) | Sürücüyü yeniden bağlayın veya dizini geri koyun, ardından `ocx uninstall` komutunu yeniden çalıştırın. İstemci kalıcı olarak kaldırıldıysa iletide belirtilen kaydı silip komutu yeniden çalıştırın. Dizin daha sonra geri gelirse opencodex bloğunu kendiniz kaldırmanız gerekir. |
+| Kaydı daha yeni bir sürüm yazmış (**a newer opencodex version wrote it**) | O sürümü veya daha yenisini kurup `ocx uninstall` komutunu onunla çalıştırın. Kaydı silmeyin: eski bir sürüm değişikliğin ne yaptığını bilemez. |
+| Geçerli yapılandırma bu dosyayı göstermiyor (**is not a file this configuration names**) | Değişiklik sırasında kullanılan değişkeni, örneğin `CLINE_DIR` veya `OPENCODE_CONFIG`, yeniden ayarlayın ya da dizini yazılabilir yapın. Ardından `ocx uninstall` komutunu yeniden çalıştırın. |
+| `integration_mutation_busy` | Başka bir işlem istemciyi değiştiriyor. Bitmesini bekleyip `ocx uninstall` komutunu yeniden çalıştırın. |
+
+Kayıt, istemci yapılandırmasının kopyalarını içerir ve kimlik bilgileri barındırabilir, bu yüzden paylaşmayın. Hasarlı bir kayıt,
+adının sonunda `.corrupt` ile diğerlerinin yanında kalır ve hiçbir işlemi engellemez. Cline istisnadır, çünkü değişikliği
+iki dosyayı kapsar: hasarlı bir kayıt veya kesintiden sonra dosyalardan birinde yapılan bir düzenleme kaldırma işlemini durdurur.
+Cline'ı kapatın ve iletiyi izleyin.
 
 ## Değişiklikleri önizleyin ve onaylayın
 

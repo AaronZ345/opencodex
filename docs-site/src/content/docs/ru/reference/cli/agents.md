@@ -8,12 +8,14 @@ description: Multi-agent, combo, observability, access, integration, system и c
 
 ## Политика агентов
 
-### `ocx agent <status|injection|effort|subagents|fallback|sidecar> ...`
+### `ocx agent <status|injection|subagents|fallback|roles|sidecar|request-user-input|memory-models|compaction-routing> ...`
 
-Управляйте headless-ростером multi-agent, effort cap'ами, prompt injection, fallback'ом и
+Управляйте headless-ростером multi-agent, prompt injection, fallback'ом и
 настройками sidecar'ов. Для просмотра текущей политики используйте `status`. Как соотносятся
 surface mode, delegation, effort и fallback, описано в
 [Поверхности подагентов](/guides/sub-agent-surface/).
+
+Для просмотра и настройки ограничений используйте `ocx effort`.
 
 ```bash
 ocx agent subagents set ark/model-a,openai/gpt-5.5
@@ -62,7 +64,7 @@ Codex. При переходах mode и feature flag текущий число�
 
 ## Combo routing
 
-### `ocx combo <list|show|set|remove> ...` · `ocx route combo ...`
+### `ocx combo <list|show|set|remove|test|discover|stats> ...` · `ocx route combo ...`
 
 Управляйте virtual-моделями combo с failover и round-robin. `ocx route combo` — это иерархический
 alias; на данный момент combo — единственный поддерживаемый routing-resource. Цели используют

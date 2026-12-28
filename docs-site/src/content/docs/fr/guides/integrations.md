@@ -3,7 +3,7 @@ title: Intégrations
 description: Connectez opencodex à OpenCode, Pi, OMP, Hermes, OpenClaw, Kimi Code, gjc, DeepSeek Harness, MiniMax Code, ZCode, Prime Agent, Aside, Raycast, omo, Cline CLI, Kilo, Command Code et Factory Droid depuis le tableau de bord — un commutateur par client, avec une sauvegarde avant chaque écriture.
 ---
 
-L'onglet **Connexion** écrit le bloc fournisseur d'opencodex dans le fichier de configuration du client,
+L'onglet **Routage** écrit le bloc fournisseur d'opencodex dans le fichier de configuration du client,
 puis peut le retirer. Dix-huit clients fonctionnent ainsi, chacun avec son propre commutateur :
 
 Sous Windows, une surcharge exigeant un chemin absolu doit inclure une lettre de lecteur (`C:\Users\me\client`) ou un partage UNC (`\\server\share\client`). Les formes `\Users\me\client` et `/client/config`, dépendantes du lecteur courant, sont refusées. Les sélecteurs documentés comme acceptant `~` le développent depuis le répertoire personnel effectif ; Gentle Shell ne développe pas `~`.
@@ -43,7 +43,7 @@ qui appartient à la session MCode, est préservé.
 
 Raycast a deux prérequis. Les fournisseurs personnalisés (Custom Providers) sont une fonctionnalité
 **Raycast Pro** : avec un forfait gratuit, le fichier est tout de même écrit, mais
-`ocx integration client status --client raycast` et la page **Connexion** signalent un avertissement,
+`ocx integration client status --client raycast` et la page **Routage** signalent un avertissement,
 car Raycast ne le lira pas. Et Raycast ne crée son dossier `ai` que lorsque vous ouvrez une fois
 Raycast → Settings → AI → **Reveal Providers Config** ; opencodex utilise ce dossier comme signal
 d'installation et indique que le client n'est pas installé tant qu'il n'existe pas. Raycast lit
@@ -150,6 +150,23 @@ d'opencodex ont été modifiées, le commutateur se verrouille et la désactivat
 deviner quelles modifications vous appartiennent.
 
 Exception pour Hermes : l'ajout de `session_affinity_header: session-id` seul dans un bloc déjà géré peut être adopté via **Apply** ; toute autre modification d'un champ géré reste un conflit. Jusqu'à cette application, l'actualisation automatique de la liste des modèles est également suspendue. Le réglage concerne tous les modèles du provider et nécessite une version de Hermes qui le prend en charge ; il ne garantit aucun taux de succès du cache. Voir le [guide de mise à niveau en anglais](/guides/integrations/#hermes-session-affinity).
+
+<a id="interrupted-changes"></a>
+
+## Modifications interrompues
+
+Si opencodex est arrêté de force ou si la machine perd l'alimentation pendant la modification de la configuration d'un client, une trace de cette modification reste dans le dossier `integrations` du répertoire de configuration d'opencodex. Le prochain `ocx start`, la prochaine modification de ce client ou `ocx uninstall` s'en sert pour terminer ou annuler la modification. Vos propres modifications faites entre-temps dans le fichier sont conservées.
+
+`ocx uninstall` s'arrête avant de supprimer le répertoire de configuration d'opencodex lorsqu'une telle modification ne peut pas être réglée, car cette trace peut être la seule preuve qu'un bloc du fichier du client vient d'opencodex. Le service et le proxy peuvent déjà être arrêtés et supprimés à ce stade. Le message indique le client, la raison et, si nécessaire, le fichier de trace.
+
+| Raison dans le message | Que faire |
+| --- | --- |
+| Le répertoire du client est absent (**is missing**) | Reconnectez le disque ou restaurez le répertoire, puis relancez `ocx uninstall`. Si le client a définitivement disparu, supprimez le fichier de trace indiqué dans le message et relancez la commande. Si le répertoire réapparaît ensuite, vous devrez en retirer vous-même le bloc opencodex. |
+| Une version plus récente l'a écrite (**a newer opencodex version wrote it**) | Installez cette version ou une version ultérieure et lancez `ocx uninstall` avec elle. Ne supprimez pas le fichier de trace : une version plus ancienne ne peut pas savoir ce que la modification a fait. |
+| La configuration actuelle ne désigne pas ce fichier (**is not a file this configuration names**) | Définissez de nouveau la variable utilisée pour la modification, par exemple `CLINE_DIR` ou `OPENCODE_CONFIG`, ou rendez le répertoire accessible en écriture. Relancez ensuite `ocx uninstall`. |
+| `integration_mutation_busy` | Un autre processus modifie le client. Attendez qu'il ait terminé, puis relancez `ocx uninstall`. |
+
+Un fichier de trace contient des copies de la configuration du client et peut contenir des identifiants : ne le partagez pas. Un fichier de trace endommagé est conservé à côté des autres avec `.corrupt` à la fin de son nom et ne bloque rien. Cline fait exception, car sa modification porte sur deux fichiers : une trace endommagée, ou une modification de l'un des fichiers après l'interruption, arrête la désinstallation. Fermez Cline et suivez le message.
 
 ## Prévisualiser et confirmer les modifications
 
