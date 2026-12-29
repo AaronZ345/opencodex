@@ -29,7 +29,7 @@ const NON_STORE_GROUPS: Record<string, readonly string[]> = {
     "pending.jsonl", // usage-segments/*.pending.jsonl
   ],
   "temporary file renamed over a registered store": [".purge-*-*.jsonl"],
-  "owner record inside a lock directory, removed with the lock": ["owner.json", "v*-*-*-*.json"],
+  "owner record inside a lock directory, removed with the lock": ["owner.json", "claim.json", "v*-*-*-*.json"],
   "path in an admission snapshot that no code writes": ["*.ocx-backup.json"],
   "private file of one running session or command, removed when it ends": [
     "catalog.json", "client-tools.json", "result.json",
@@ -49,6 +49,7 @@ const NON_STORE_GROUPS: Record<string, readonly string[]> = {
     "data.db", "gateway-models.json", "kilo.json", "lazycodex-install.json", "marketplace.json", "mcp-approvals.json", "mcp.json",
     "openclaw.json", "opencode.json", "orca-data.json", "picker.json", "plugin.json", "product.json",
     "provider_config.json", "providers.json", "setting.json", "settings.local.json", "state.db",
+    "system-defaults.json",
   ],
   "database or cache owned by Codex": ["history.jsonl", "logs_2.sqlite", "models_cache.json", "state.sqlite", "state_5.sqlite"],
   "credential store of another program, read or imported": [

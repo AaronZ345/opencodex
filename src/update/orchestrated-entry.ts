@@ -122,7 +122,7 @@ export async function inspectNodeOrchestratedIdentity(cliRoot: string, targetVer
   const live = identity.kind === "live" ? identity : null;
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: unknown };
   if (typeof manifest.version !== "string") throw new Error("invalid package version");
-  return { ...identity, cliRoot: root, permits: ownership.permits, planToken: createUpdatePlanToken({
+  return { ...identity, cliRoot: root, permits: ownership.permits, runtimeOwner: ownership.runtimeOwner, planToken: createUpdatePlanToken({
     currentVersion: manifest.version, targetVersion, installer, cliRoot: root,
     servingRoot: live?.servingRoot ?? null, runtimeOwner: ownership.runtimeOwner, runtime: live?.runtime ?? null,
   }) };
@@ -231,7 +231,7 @@ export async function applyOrchestratedBun(plan: Plan, request: Request, deps: B
         restarted = after.runtime.pid !== live?.runtime.pid;
       }
       } catch {
-        return { exitCode: 12 as const, result: { ...uncertain().result, applied: targetVerified, error: "runtime-unverified" } };
+        return { exitCode: 12 as const, result: { ...uncertain().result, applied: targetVerified, error: outcome?.phase === "failed" && outcome.stateRestoreFailed === true ? "state-restore-failed" : "runtime-unverified" } };
       }
     }
     return classifyOrchestratedOutcome({ ...base, childExited: true, childExitCode: waited.code, outcome,
